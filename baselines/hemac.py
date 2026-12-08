@@ -1,6 +1,7 @@
 """potential fields implementation as a baseline for the quadcopters strategy."""
 
 import numpy as np
+from hemac.helpers.helper import game_ref_to_world_ref
 
 
 def potential_fields(robot_position, goal_position, obstacles_rect):
@@ -110,3 +111,52 @@ def continuous_drone_action(robot_position, goal_displacement, obstacles_rect):
     )
     # convert to proper coordinates and add recharge flag
     return np.array([vx, -vy, 0.0], dtype=np.float32)
+
+
+# observer
+
+
+def obstacle_patrol_waypoints(obstacle, margin, area):
+    expanded = obstacle.inflate(2 * margin, 2 * margin)
+    if not area.contains(expanded):
+        raise ValueError("Expanded patrol route extends outside the map.")
+    return [
+        game_ref_to_world_ref(point, area)
+        for point in (
+            expanded.topleft,
+            expanded.topright,
+            expanded.bottomright,
+            expanded.bottomleft,
+        )
+    ]
+
+
+def observer_action(observation, desired_position, tolerance_angle):
+    """
+    Selects an action to get closer to a goal.
+    Needs
+        observation[3] - current orientation
+        observation[4] - current x
+        observation[5] - current y
+        desired_position
+        tolerance_angle in radians when to start steering
+
+    """
+    dx = desired_position[0] - observation[4]
+    dy = desired_position[1] - observation[5]
+
+    # Direction toward the waypoint in world coordinates, measured in radians.
+    desired_orientation = np.arctan2(dy, dx)
+
+    # Wrap the heading difference to [-pi, pi): positive means turn left, negative means turn right.
+    error = (desired_orientation - observation[3] + np.pi) % (2 * np.pi) - np.pi
+
+    if error < -tolerance_angle:
+        # turn right
+        return 0
+    if error > tolerance_angle:
+        # turn left
+        return 1
+    else:
+        # go straight
+        return 2

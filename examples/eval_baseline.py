@@ -8,10 +8,16 @@ import numpy as np
 import torch
 from hemac import HeMAC_v0
 from hemac.environment.drone import Drone
+from hemac.environment.HeMAC import HeMAC
 from hemac.environment.observer import Observer
 from hemac.environment.provisioner import Provisioner
+from hemac.helpers.helper import game_ref_to_world_ref
 
-from baselines.hemac import continuous_drone_action
+from baselines.hemac import (
+    continuous_drone_action,
+    observer_action,
+    obstacle_patrol_waypoints,
+)
 from harl.models.policy_models.stochastic_policy import StochasticPolicy
 
 
@@ -131,13 +137,64 @@ def evaluate_episode(env, seed, actors, action_mode):
             )
             for agent, policy in actors.items()
         }
-
     episode_reward = 0.0
+
+    patrols = None
+    if not actors:
+        # heuristic mode
+        patrols = {}
+        simulation: HeMAC = env.unwrapped.env
+        for agent in env.possible_agents:
+            agent_obj = simulation.agents_list[simulation.agent_name_mapping[agent]]
+            if isinstance(agent_obj, Observer):
+                # create a patrol route
+                margin = 20
+                if simulation.world.obstacles:
+                    nearest_obstacle = min(
+                        simulation.world.obstacles,
+                        key=lambda obstacle: np.linalg.norm(
+                            np.asarray(obstacle.center)
+                            - np.asarray(agent_obj.rect.center)
+                        ),
+                    )
+                    fits = simulation.world.area.contains(
+                        nearest_obstacle.inflate(2 * margin, 2 * margin)
+                    )
+                    if fits:
+                        waypoints = obstacle_patrol_waypoints(
+                            nearest_obstacle, margin, simulation.world.area
+                        )
+                    else:
+                        inset = simulation.world.area.inflate(
+                            -10 * margin, -10 * margin
+                        )
+                        waypoints = [
+                            game_ref_to_world_ref(point, simulation.world.area)
+                            for point in (
+                                inset.topleft,
+                                inset.topright,
+                                inset.bottomright,
+                                inset.bottomleft,
+                            )
+                        ]
+                else:
+                    inset = simulation.world.area.inflate(-10 * margin, -10 * margin)
+                    waypoints = [
+                        game_ref_to_world_ref(point, simulation.world.area)
+                        for point in (
+                            inset.topleft,
+                            inset.topright,
+                            inset.bottomright,
+                            inset.bottomleft,
+                        )
+                    ]
+                patrols[agent] = {"waypoints": waypoints, "index": 0}
+
     while env.agents:
         if actors:
             actions = trained_actions(observations, obs_dim, env, actors, rnn_states)
         else:
-            actions = heuristic_actions(observations, env, action_mode)
+            actions = heuristic_actions(observations, env, action_mode, patrols)
         observations, rewards, terminations, truncations, infos = env.step(actions)
         episode_reward += sum(rewards.values()) / len(rewards)
     episode_info = infos[env.possible_agents[0]]["hemac_episode"]
@@ -206,7 +263,7 @@ def summarize_results(results, max_cycles):
     return summary
 
 
-def heuristic_actions(observations, env, action_mode: str):
+def heuristic_actions(observations, env, action_mode: str, patrols):
     actions = {}
     for agent in env.agents:
         simulation = env.unwrapped.env
@@ -227,7 +284,21 @@ def heuristic_actions(observations, env, action_mode: str):
                     simulation.world.obstacles,
                 )
         elif isinstance(agent_obj, Observer):
-            action = 1
+            if patrols:
+                patrol = patrols[agent]
+                distance = np.linalg.norm(
+                    np.asarray(patrol["waypoints"][patrol["index"]])
+                    - observations[agent][4:6]
+                )
+                if distance < 20:
+                    patrol["index"] = (patrol["index"] + 1) % len(patrol["waypoints"])
+                action = observer_action(
+                    observations[agent],
+                    patrol["waypoints"][patrol["index"]],
+                    np.pi / 16,  # ~11 degrees
+                )
+            else:
+                action = 1
         elif isinstance(agent_obj, Provisioner):
             # TODO: change to be random
             action = 0
