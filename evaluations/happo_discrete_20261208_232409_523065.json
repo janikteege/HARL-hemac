@@ -1,0 +1,164 @@
+{
+  "summary": {
+    "episode_reward": -3.616666666666667,
+    "episode_length": 387.0,
+    "target_episode_rate": 0.0,
+    "collision_rate": 0.6,
+    "time_to_first_target_success": null,
+    "time_to_first_target_capped": 600.0,
+    "targets_reached_per_episode": 0.0,
+    "targets_delivered_per_episode": 0.0
+  },
+  "seeds": [
+    11,
+    12,
+    13,
+    14,
+    15
+  ],
+  "controller": "trained",
+  "algo": "happo",
+  "checkpoint": "results/hemac/hemac/happo/happo_vs_baseline/seed-00031-2026-12-08-22-24-54",
+  "results": [
+    {
+      "seed": 11,
+      "action_mode": "discrete",
+      "episode_reward": -4.633333333333335,
+      "targets_reached": 0,
+      "targets_delivered": 0,
+      "first_target_reached_step": null,
+      "episode_had_target": false,
+      "episode_length": 173,
+      "collision_termination": true,
+      "terminated": true,
+      "truncated": false
+    },
+    {
+      "seed": 12,
+      "action_mode": "discrete",
+      "episode_reward": -5.900000000000001,
+      "targets_reached": 0,
+      "targets_delivered": 0,
+      "first_target_reached_step": null,
+      "episode_had_target": false,
+      "episode_length": 402,
+      "collision_termination": true,
+      "terminated": true,
+      "truncated": false
+    },
+    {
+      "seed": 13,
+      "action_mode": "discrete",
+      "episode_reward": -0.7333333333333332,
+      "targets_reached": 0,
+      "targets_delivered": 0,
+      "first_target_reached_step": null,
+      "episode_had_target": false,
+      "episode_length": 600,
+      "collision_termination": false,
+      "terminated": false,
+      "truncated": true
+    },
+    {
+      "seed": 14,
+      "action_mode": "discrete",
+      "episode_reward": -6.3500000000000005,
+      "targets_reached": 0,
+      "targets_delivered": 0,
+      "first_target_reached_step": null,
+      "episode_had_target": false,
+      "episode_length": 160,
+      "collision_termination": true,
+      "terminated": true,
+      "truncated": false
+    },
+    {
+      "seed": 15,
+      "action_mode": "discrete",
+      "episode_reward": -0.46666666666666656,
+      "targets_reached": 0,
+      "targets_delivered": 0,
+      "first_target_reached_step": null,
+      "episode_had_target": false,
+      "episode_length": 600,
+      "collision_termination": false,
+      "terminated": false,
+      "truncated": true
+    }
+  ],
+  "env_args": {
+    "area_size": [
+      500,
+      500
+    ],
+    "drone_config": {
+      "action_scheme": "directions10",
+      "discrete_action_space": true,
+      "drone_max_charge": 9999,
+      "drone_max_speed": 10,
+      "drone_ui_dimension": 16,
+      "drones_starting_pos": []
+    },
+    "drone_sensor": {
+      "model": "RoundCamera",
+      "params": {
+        "sensing_range": 30
+      }
+    },
+    "max_cycles": 600,
+    "max_obstacles": 1,
+    "min_obstacles": 1,
+    "n_drones": 2,
+    "n_observers": 1,
+    "n_provisioners": 0,
+    "observer_comm_range": 300,
+    "observer_sensor": {
+      "model": "ForwardFacingCamera",
+      "params": {
+        "hfov": 0.5235987755982988,
+        "sensing_range": 100
+      }
+    },
+    "patrol_config": {
+      "area": [
+        [
+          50,
+          50
+        ],
+        [
+          450,
+          50
+        ],
+        [
+          450,
+          450
+        ],
+        [
+          50,
+          450
+        ]
+      ],
+      "benchmark": true
+    },
+    "poi_config": [
+      {
+        "dimension": [
+          8,
+          8
+        ],
+        "spawn_mode": "random",
+        "speed": 1.0
+      }
+    ],
+    "provisioner_sensor": {
+      "model": "ForwardFacingCamera",
+      "params": {
+        "hfov": 1.5707963267948966,
+        "sensing_range": 30
+      }
+    },
+    "render_ratio": 1.0,
+    "rescuing_targets": false,
+    "time_factor": 0.5
+  }
+}
