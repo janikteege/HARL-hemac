@@ -4,22 +4,15 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from tqdm import tqdm
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("experiments", nargs="+", help="Name of the experiment(s)")
     parser.add_argument(
         "--seeds", type=int, nargs="+", help="List of seeds", required=True
     )
-    parser.add_argument("--steps", type=int, default=1200, help="Number of steps")
-    parser.add_argument("--workers", type=int, default=1, help="Number of workers")
     args = parser.parse_args()
-
-    step_count = args.steps
-    if step_count < 1:
-        parser.error("steps has to be at least 1.")
-    workers = args.workers
-    if workers < 1:
-        parser.error("workers has to be at least 1.")
 
     this_file_location = Path(__file__).resolve().parent
 
@@ -59,17 +52,27 @@ if __name__ == "__main__":
                 str(seed),
                 "--seed_specify",
                 "True",
-                "--num_env_steps",
-                str(step_count),
-                "--n_rollout_threads",
-                str(workers),
             ]
             print(f"====Starting {experiment} with Seed {seed}====", flush=True)
             with open(log_dir / f"{experiment}_seed_{seed}.log", "w") as log_file:
-                subprocess.run(
+                process = subprocess.Popen(
                     command,
                     cwd=this_file_location,
-                    check=True,
-                    stdout=log_file,
+                    stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
+                    text=True,
+                    bufsize=1,
                 )
+                bar = tqdm(desc=f"{experiment}, seed {seed}", unit="update")
+                for line in process.stdout:
+                    log_file.write(line)
+                    log_file.flush()
+                    if line.startswith("TRAIN_PROGRESS "):
+                        label, completed_count, total = line.split()
+                        bar.total = int(total)
+                        bar.update(int(completed_count) - bar.n)
+
+                bar.close()
+                code = process.wait()
+                if code:
+                    raise subprocess.CalledProcessError(code, command)

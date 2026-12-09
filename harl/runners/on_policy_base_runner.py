@@ -269,6 +269,7 @@ class OnPolicyBaseRunner:
                 self.save()
 
             self.after_update()
+            print(f"TRAIN_PROGRESS {episode} {episodes}", flush=True)
         self.save()
 
     def warmup(self):
