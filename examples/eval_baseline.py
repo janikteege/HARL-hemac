@@ -12,6 +12,7 @@ from hemac.environment.HeMAC import HeMAC
 from hemac.environment.observer import Observer
 from hemac.environment.provisioner import Provisioner
 from hemac.helpers.helper import game_ref_to_world_ref
+from tqdm import tqdm
 
 from baselines.hemac import (
     continuous_drone_action,
@@ -80,7 +81,7 @@ def main():
         actors = None
         if model_dir:
             actors = load_trained_actors(env, all_config, model_dir)
-        for seed in args["seeds"]:
+        for seed in tqdm(args["seeds"]):
             results.append(evaluate_episode(env, seed, actors, action_mode))
         save_report(output_path, results, env_args, args, all_config)
     finally:
