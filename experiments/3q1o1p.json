@@ -72,7 +72,7 @@
     }
   },
   "env_args": {
-    "area_size": [1000, 1000],
+    "area_size": [900, 900],
     "state_type": "FP",
     "drone_config": {
       "discrete_action_space": true,
