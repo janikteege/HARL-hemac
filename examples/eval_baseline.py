@@ -11,13 +11,11 @@ from hemac.environment.drone import Drone, closest_point_in_rect, dist
 from hemac.environment.HeMAC import HeMAC
 from hemac.environment.observer import Observer
 from hemac.environment.provisioner import Provisioner
-from hemac.helpers.helper import game_ref_to_world_ref
 from tqdm import tqdm
 
 from baselines.hemac import (
     continuous_drone_action,
     observer_action,
-    obstacle_patrol_waypoints,
 )
 from harl.models.policy_models.stochastic_policy import StochasticPolicy
 
@@ -154,46 +152,8 @@ def evaluate_episode(env, seed, actors, action_mode):
             agent_obj = simulation.agents_list[simulation.agent_name_mapping[agent]]
             if isinstance(agent_obj, Observer):
                 # create a patrol route
-                margin = 20
-                if simulation.world.obstacles:
-                    nearest_obstacle = min(
-                        simulation.world.obstacles,
-                        key=lambda obstacle: np.linalg.norm(
-                            np.asarray(obstacle.center)
-                            - np.asarray(agent_obj.rect.center)
-                        ),
-                    )
-                    fits = simulation.world.area.contains(
-                        nearest_obstacle.inflate(2 * margin, 2 * margin)
-                    )
-                    if fits:
-                        waypoints = obstacle_patrol_waypoints(
-                            nearest_obstacle, margin, simulation.world.area
-                        )
-                    else:
-                        inset = simulation.world.area.inflate(
-                            -10 * margin, -10 * margin
-                        )
-                        waypoints = [
-                            game_ref_to_world_ref(point, simulation.world.area)
-                            for point in (
-                                inset.topleft,
-                                inset.topright,
-                                inset.bottomright,
-                                inset.bottomleft,
-                            )
-                        ]
-                else:
-                    inset = simulation.world.area.inflate(-10 * margin, -10 * margin)
-                    waypoints = [
-                        game_ref_to_world_ref(point, simulation.world.area)
-                        for point in (
-                            inset.topleft,
-                            inset.topright,
-                            inset.bottomright,
-                            inset.bottomleft,
-                        )
-                    ]
+                inset = simulation.world.search_area.buffer(-100, join_style="mitre")
+                waypoints = list(inset.exterior.coords)[:-1]
                 patrols[agent] = {"waypoints": waypoints, "index": 0}
             elif isinstance(agent_obj, Drone):
                 drone_modes[agent] = "ontask"
