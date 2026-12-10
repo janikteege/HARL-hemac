@@ -7,7 +7,7 @@ import gymnasium
 import numpy as np
 import torch
 from hemac import HeMAC_v0
-from hemac.environment.drone import Drone
+from hemac.environment.drone import Drone, closest_point_in_rect, dist
 from hemac.environment.HeMAC import HeMAC
 from hemac.environment.observer import Observer
 from hemac.environment.provisioner import Provisioner
@@ -141,11 +141,16 @@ def evaluate_episode(env, seed, actors, action_mode):
     episode_reward = 0.0
 
     patrols = None
+    drone_modes = None
+    provisioner_modes = None
     if not actors:
         # heuristic mode
         patrols = {}
+        drone_modes = {}  # per drone: ontask, returning, charging
+        provisioner_modes = {}
         simulation: HeMAC = env.unwrapped.env
         for agent in env.possible_agents:
+            # initialize stuff
             agent_obj = simulation.agents_list[simulation.agent_name_mapping[agent]]
             if isinstance(agent_obj, Observer):
                 # create a patrol route
@@ -190,12 +195,17 @@ def evaluate_episode(env, seed, actors, action_mode):
                         )
                     ]
                 patrols[agent] = {"waypoints": waypoints, "index": 0}
-
+            elif isinstance(agent_obj, Drone):
+                drone_modes[agent] = "ontask"
+            elif isinstance(agent_obj, Provisioner):
+                provisioner_modes[agent] = (None, 0)  # last_node, selected action
     while env.agents:
         if actors:
             actions = trained_actions(observations, obs_dim, env, actors, rnn_states)
         else:
-            actions = heuristic_actions(observations, env, action_mode, patrols)
+            actions = heuristic_actions(
+                observations, env, action_mode, patrols, drone_modes, provisioner_modes
+            )
         observations, rewards, terminations, truncations, infos = env.step(actions)
         episode_reward += sum(rewards.values()) / len(rewards)
     episode_info = infos[env.possible_agents[0]]["hemac_episode"]
@@ -264,26 +274,49 @@ def summarize_results(results, max_cycles):
     return summary
 
 
-def heuristic_actions(observations, env, action_mode: str, patrols):
+def heuristic_actions(
+    observations, env, action_mode: str, patrols, drone_modes, provisioner_modes
+):
     actions = {}
     for agent in env.agents:
         simulation = env.unwrapped.env
         agent_obj = simulation.agents_list[simulation.agent_name_mapping[agent]]
         if isinstance(agent_obj, Drone):
-            if action_mode == "discrete":
+            if drone_modes[agent] == "ontask" and observations[agent][4] < 0.30:
+                drone_modes[agent] = "returning"
+            elif drone_modes[agent] == "charging" and observations[agent][4] >= 0.90:
+                drone_modes[agent] = "ontask"
+
+            target_position = [0, 0]
+            if drone_modes[agent] == "ontask":
+                target_position = observations[agent][:2]  # direction of poi
+            elif drone_modes[agent] == "returning":
+                target_position = observations[agent][5:7]  # direction of base
+
+            closest_point_in_base = closest_point_in_rect(
+                simulation.world.base, agent_obj.rect.center
+            )
+            can_charge = agent_obj.charging_distance > dist(
+                agent_obj.rect.x,
+                agent_obj.rect.y,
+                closest_point_in_base[0],
+                closest_point_in_base[1],
+            )
+            if (drone_modes[agent] == "returning" and can_charge) or drone_modes[
+                agent
+            ] == "charging":
+                continuous_action = [0, 0, 1]
+                drone_modes[agent] = "charging"
+            else:
                 continuous_action = continuous_drone_action(
                     agent_obj.rect.center,
-                    observations[agent][:2],
+                    target_position,
                     simulation.world.obstacles,
                 )
+            action = continuous_action
+            if action_mode == "discrete":
                 action = continuous_to_discrete_action(agent_obj, continuous_action)
 
-            else:
-                action = continuous_drone_action(
-                    agent_obj.rect.center,
-                    observations[agent][:2],
-                    simulation.world.obstacles,
-                )
         elif isinstance(agent_obj, Observer):
             if patrols:
                 patrol = patrols[agent]
@@ -301,8 +334,21 @@ def heuristic_actions(observations, env, action_mode: str, patrols):
             else:
                 action = 1
         elif isinstance(agent_obj, Provisioner):
-            # TODO: change to be random
-            action = 0
+            node_x, node_y = simulation.world.roads["nodes"][agent_obj.last_node]
+            at_intersection = np.hypot(agent_obj.x - node_x, agent_obj.y - node_y) < 5
+
+            if at_intersection and provisioner_modes[agent][0] != agent_obj.last_node:
+                # is at a new intersection
+                valid_actions = np.flatnonzero(observations[agent][4:8]) + 1
+                action = (
+                    int(agent_obj.randomizer.choice(valid_actions))
+                    if valid_actions.size
+                    else 0
+                )
+                provisioner_modes[agent] = (agent_obj.last_node, action)
+            else:
+                # is "on the road" -> continue driving
+                action = provisioner_modes[agent][1]
         else:
             raise NotImplementedError("Not an expected agent type.")
         actions[agent] = action
