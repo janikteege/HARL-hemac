@@ -1,7 +1,8 @@
 """Base logger."""
 
-import time
 import os
+import time
+
 import numpy as np
 
 
@@ -99,13 +100,11 @@ class BaseLogger:
         if len(self.done_episodes_rewards) > 0:
             aver_episode_rewards = np.mean(self.done_episodes_rewards)
             print(
-                "Some episodes done, average episode reward is {}.\n".format(
-                    aver_episode_rewards
-                )
+                f"Some episodes done, average episode reward is {aver_episode_rewards}.\n"
             )
-            self.writter.add_scalars(
+            self.writter.add_scalar(
                 "train_episode_rewards",
-                {"aver_rewards": aver_episode_rewards},
+                aver_episode_rewards,
                 self.total_num_steps,
             )
             self.done_episodes_rewards = []
@@ -155,7 +154,7 @@ class BaseLogger:
         }
         self.log_env(eval_env_infos)
         eval_avg_rew = np.mean(self.eval_episode_rewards)
-        print("Evaluation average episode reward is {}.\n".format(eval_avg_rew))
+        print(f"Evaluation average episode reward is {eval_avg_rew}.\n")
         self.log_file.write(
             ",".join(map(str, [self.total_num_steps, eval_avg_rew])) + "\n"
         )
@@ -167,17 +166,17 @@ class BaseLogger:
         for agent_id in range(self.num_agents):
             for k, v in actor_train_infos[agent_id].items():
                 agent_k = "agent%i/" % agent_id + k
-                self.writter.add_scalars(agent_k, {agent_k: v}, self.total_num_steps)
+                self.writter.add_scalar(agent_k, v, self.total_num_steps)
         # log critic
         for k, v in critic_train_info.items():
             critic_k = "critic/" + k
-            self.writter.add_scalars(critic_k, {critic_k: v}, self.total_num_steps)
+            self.writter.add_scalar(critic_k, v, self.total_num_steps)
 
     def log_env(self, env_infos):
         """Log environment information."""
         for k, v in env_infos.items():
             if len(v) > 0:
-                self.writter.add_scalars(k, {k: np.mean(v)}, self.total_num_steps)
+                self.writter.add_scalar(k, np.mean(v), self.total_num_steps)
 
     def close(self):
         """Close the logger."""
